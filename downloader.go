@@ -21,7 +21,7 @@ var (
 )
 
 func runYTDLPWithProgress(ytdlpPath, ffmpegDir, description string, quiet bool, args ...string) {
-	args = append(args, "--legacy-server-connect", "--newline", "--progress")
+	args = append(args, "--legacy-server-connect", "--socket-timeout", "60", "--newline", "--progress")
 	cmd := exec.Command(ytdlpPath, args...)
 	cmd.Env = append(os.Environ(),
 		"PATH="+ffmpegDir+string(filepath.ListSeparator)+os.Getenv("PATH"))
@@ -423,7 +423,7 @@ func videoDownload(ytdlpPath, ffmpegPath, workDir, url, outDir, proxyURL string,
 		case choice == len(presets):
 			spinner := NewSpinner("Fetching available formats...")
 			spinner.Start()
-			args := []string{"--legacy-server-connect", "-F", url}
+			args := []string{"--legacy-server-connect", "--socket-timeout", "60", "-F", url}
 			if proxyURL != "" {
 				args = append([]string{"--proxy", proxyURL}, args...)
 			}
