@@ -157,7 +157,10 @@ func main() {
 		usage()
 	}
 
-	for _, u := range urls {
+	for i, u := range urls {
+		u = strings.TrimSpace(u)
+		u = strings.Trim(u, `"'`)
+		urls[i] = u
 		if err := validateURL(u); err != nil {
 			exitWithError(fmt.Sprintf("Invalid URL %s: %v", u, err))
 		}

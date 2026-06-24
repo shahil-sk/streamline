@@ -100,8 +100,26 @@ func (p *proxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		clientConn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
 		bufrw.Flush()
 
+		if tcpConn, ok := destConn.(*net.TCPConn); ok {
+			tcpConn.SetNoDelay(true)
+		}
+
 		go func() {
-			io.Copy(destConn, bufrw)
+			// Fragment the initial TLS ClientHello to bypass SNI filtering (DPI)
+			buf := make([]byte, 4096)
+			n, err := bufrw.Read(buf)
+			if n > 0 {
+				if n > 1 {
+					destConn.Write(buf[:1])
+					time.Sleep(5 * time.Millisecond)
+					destConn.Write(buf[1:n])
+				} else {
+					destConn.Write(buf[:n])
+				}
+			}
+			if err == nil {
+				io.Copy(destConn, bufrw)
+			}
 			destConn.Close()
 		}()
 		go func() {

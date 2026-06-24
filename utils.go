@@ -196,6 +196,7 @@ func readInput(prompt string) string {
 
 func validateURL(urlStr string) error {
 	urlStr = strings.TrimSpace(urlStr)
+	urlStr = strings.Trim(urlStr, `"'`)
 	if urlStr == "" {
 		return fmt.Errorf("empty URL")
 	}
