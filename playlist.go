@@ -17,7 +17,7 @@ func selectPlaylistItems(ytdlpPath, url, proxyURL, cookies string) string {
 	spinner := NewSpinner("Fetching playlist items...")
 	spinner.Start()
 
-	args := []string{"--flat-playlist", "--dump-json", url}
+	args := []string{"--legacy-server-connect", "--flat-playlist", "--dump-json", url}
 	if proxyURL != "" {
 		args = append([]string{"--proxy", proxyURL}, args...)
 	}
