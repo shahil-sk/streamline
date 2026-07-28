@@ -1,164 +1,33 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// Package-level precompiled regexes – compiled once at startup, not per call
-var (
-	reProgressFull = regexp.MustCompile(`\[download\]\s+(\d+\.?\d*)%\s+of\s+~?\s*([\d.]+\s*[KMGT]i?B?)`)
-	reProgressPct  = regexp.MustCompile(`\[download\]\s+(\d+\.?\d*)%`)
-	reSizeExtract  = regexp.MustCompile(`of\s+~?\s*([\d.]+\s*[KMGT]i?B?)`)
-	reParseSize    = regexp.MustCompile(`([\d.]+)\s*([KMGT]?i?B?)`)
-)
-
 func runYTDLPWithProgress(ytdlpPath, ffmpegDir, description string, quiet bool, args ...string) {
-	args = append(args, "--legacy-server-connect", "--socket-timeout", "60", "--newline", "--progress")
+	if !quiet {
+		args = append(args, "--newline")
+	} else {
+		args = append(args, "--quiet", "--no-warnings")
+	}
+
 	cmd := exec.Command(ytdlpPath, args...)
 	cmd.Env = append(os.Environ(),
 		"PATH="+ffmpegDir+string(filepath.ListSeparator)+os.Getenv("PATH"))
 
-	stdout, err := cmd.StdoutPipe()
-	check(err)
-	stderr, err := cmd.StderrPipe()
-	check(err)
-	check(cmd.Start())
-
-	errChan := make(chan string, 1)
-	go func() {
-		var localErr string
-		errScanner := bufio.NewScanner(stderr)
-		for errScanner.Scan() {
-			t := errScanner.Text()
-			if strings.Contains(t, "ERROR:") {
-				localErr = t
-			}
-		}
-		errChan <- localErr
-	}()
-
-	scanner := bufio.NewScanner(stdout)
-	scanner.Buffer(make([]byte, scannerBufSize), scannerBufSize)
-
-	var (
-		progressBar *ProgressBar
-		totalSize   float64
-		lastError   string
-	)
-
-	for scanner.Scan() {
-		line := scanner.Text()
-
-		if strings.Contains(line, "ERROR:") {
-			lastError = line
-		}
-
-		if !strings.Contains(line, "[download]") {
-			if strings.Contains(line, "Merging formats") ||
-				strings.Contains(line, "[ExtractAudio]") ||
-				strings.Contains(line, "[SponsorBlock]") ||
-				strings.Contains(line, "[Metadata]") ||
-				strings.Contains(line, "[ModifyChapters]") ||
-				strings.Contains(line, "[Fixup") {
-
-				if progressBar != nil {
-					progressBar.Complete()
-					progressBar = nil
-				}
-
-				if !quiet {
-					if strings.Contains(line, "Merging formats") {
-						printStatus("info", "Merging streams...")
-					} else if strings.Contains(line, "[ExtractAudio]") {
-						printStatus("info", "Extracting audio...")
-					} else if strings.Contains(line, "[SponsorBlock]") {
-						printStatus("info", "Processing SponsorBlock...")
-					} else if strings.Contains(line, "[Metadata]") {
-						printStatus("info", "Writing metadata...")
-					} else if strings.Contains(line, "[ModifyChapters]") {
-						printStatus("info", "Writing chapters...")
-					} else if strings.Contains(line, "[Fixup") {
-						printStatus("info", "Fixing container...")
-					}
-				}
-			}
-			continue
-		}
-
-		if totalSize == 0 {
-			if m := reSizeExtract.FindStringSubmatch(line); len(m) >= 2 {
-				totalSize = parseSize(m[1])
-			}
-		}
-
-		switch {
-		case strings.Contains(line, "Destination:"):
-			if progressBar != nil {
-				progressBar.Complete()
-				progressBar = nil
-			}
-			totalSize = 0
-			if !quiet {
-				filename := strings.TrimSpace(strings.TrimPrefix(line, "[download] Destination:"))
-				printStatus("info", "File: "+filepath.Base(filename))
-			}
-
-		case strings.Contains(line, "has already been downloaded"):
-			if progressBar != nil {
-				progressBar.Complete()
-				progressBar = nil
-			}
-			totalSize = 0
-			if !quiet {
-				printStatus("warning", "File already exists, skipping...")
-			}
-
-		default:
-			if quiet {
-				continue
-			}
-			if m := reProgressFull.FindStringSubmatch(line); len(m) >= 3 {
-				pct, _ := strconv.ParseFloat(m[1], 64)
-				total := parseSize(m[2])
-				if total > 0 {
-					totalSize = total
-					if progressBar == nil {
-						progressBar = NewProgressBar(description, 40)
-					}
-					progressBar.Update(total*(pct/100), total)
-				}
-			} else if m := reProgressPct.FindStringSubmatch(line); len(m) >= 2 && totalSize > 0 {
-				pct, _ := strconv.ParseFloat(m[1], 64)
-				if progressBar == nil {
-					progressBar = NewProgressBar(description, 40)
-				}
-				progressBar.Update(totalSize*(pct/100), totalSize)
-			}
-		}
+	if !quiet {
+		cmd.Stdout = os.Stdout
 	}
+	cmd.Stderr = os.Stderr
 
-	if progressBar != nil {
-		progressBar.Complete()
-	}
-	if err := cmd.Wait(); err != nil {
-		errStr := <-errChan
-		if errStr != "" {
-			lastError = errStr
-		}
-		if lastError != "" {
-			fmt.Fprintf(os.Stderr, "\n%s✗ Download failed:%s %s\n", colorRed, colorReset, lastError)
-		} else {
-			fmt.Fprintf(os.Stderr, "\n%s✗ Download failed:%s %v\n", colorRed, colorReset, err)
-		}
-		runCleanups()
+	if err := cmd.Run(); err != nil {
+		fmt.Fprintf(os.Stderr, "\n%s✗ Download failed:%s %v\n", colorRed, colorReset, err)
 		os.Exit(1)
 	}
 }
@@ -172,8 +41,7 @@ func embedThumbnail(ffmpegPath, audioFile, thumbFile string) {
 	}
 
 	printStatus("info", "Cropping thumbnail to square and embedding...")
-	spinner := NewSpinner("Embedding album art (500×500)...")
-	spinner.Start()
+	fmt.Println("Embedding album art (500×500)...")
 
 	tempFile := audioFile + ".temp"
 	var args []string
@@ -211,7 +79,6 @@ func embedThumbnail(ffmpegPath, audioFile, thumbFile string) {
 
 	cmd := exec.Command(ffmpegPath, args...)
 	output, err := cmd.CombinedOutput()
-	spinner.Stop(err == nil)
 	if err != nil {
 		exitWithError(fmt.Sprintf("Failed to embed thumbnail: %v\n%s", err, string(output)))
 	}
@@ -277,10 +144,8 @@ func audioDownload(ytdlpPath, ffmpegPath, workDir, url, outDir, proxyURL string,
 	}
 
 	if !quiet {
-		spinner := NewSpinner("Fetching video information...")
-		spinner.Start()
+		fmt.Println("Fetching video information...")
 		time.Sleep(500 * time.Millisecond)
-		spinner.Stop(true)
 	}
 
 	printStatus("info", "Starting audio download...")
@@ -421,9 +286,8 @@ func videoDownload(ytdlpPath, ffmpegPath, workDir, url, outDir, proxyURL string,
 		case choice > 0 && choice < len(presets):
 			format = presets[choice-1].format
 		case choice == len(presets):
-			spinner := NewSpinner("Fetching available formats...")
-			spinner.Start()
-			args := []string{"--legacy-server-connect", "--socket-timeout", "60", "-F", url}
+			fmt.Println("Fetching available formats...")
+			args := []string{"--legacy-server-connect", "-F", url}
 			if proxyURL != "" {
 				args = append([]string{"--proxy", proxyURL}, args...)
 			}
@@ -431,7 +295,6 @@ func videoDownload(ytdlpPath, ffmpegPath, workDir, url, outDir, proxyURL string,
 			cmd.Env = append(os.Environ(),
 				"PATH="+ffmpegDir+string(filepath.ListSeparator)+os.Getenv("PATH"))
 			output, err := cmd.CombinedOutput()
-			spinner.Stop(err == nil)
 			if err != nil {
 				exitWithError(fmt.Sprintf("Failed to fetch formats:\n%s", string(output)))
 			}

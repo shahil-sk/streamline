@@ -7,9 +7,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
-	"strconv"
 	"strings"
-	"sync"
 )
 
 func isTerminal() bool {
@@ -17,46 +15,14 @@ func isTerminal() bool {
 	return err == nil && (fi.Mode()&os.ModeCharDevice) != 0
 }
 
-var (
-	cleanups    []func()
-	cleanupsRun bool
-	cleanupMu   sync.Mutex
-)
-
-func registerCleanup(fn func()) {
-	if fn != nil {
-		cleanupMu.Lock()
-		cleanups = append(cleanups, fn)
-		cleanupMu.Unlock()
-	}
-}
-
-func runCleanups() {
-	cleanupMu.Lock()
-	if cleanupsRun {
-		cleanupMu.Unlock()
-		return
-	}
-	cleanupsRun = true
-	fns := make([]func(), len(cleanups))
-	copy(fns, cleanups)
-	cleanupMu.Unlock()
-
-	for i := len(fns) - 1; i >= 0; i-- {
-		fns[i]()
-	}
-}
-
 func exitWithError(msg string) {
 	printStatus("error", msg)
-	runCleanups()
 	os.Exit(1)
 }
 
 func check(err error) {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "\n%s✗ Error:%s %v\n", colorRed, colorReset, err)
-		runCleanups()
 		os.Exit(1)
 	}
 }
@@ -124,36 +90,7 @@ func missingDepError(name, installURL string) {
 		colorYellow, colorReset,
 		colorBlue, releasesURL, colorReset,
 	)
-	runCleanups()
 	os.Exit(1)
-}
-
-func parseSize(sizeStr string) float64 {
-	sizeStr = strings.TrimSpace(sizeStr)
-	matches := reParseSize.FindStringSubmatch(sizeStr)
-	if len(matches) < 3 {
-		return 0
-	}
-	value, _ := strconv.ParseFloat(matches[1], 64)
-	unit := strings.ToUpper(matches[2])
-	if len(unit) == 1 && unit != "B" {
-		unit += "B"
-	}
-	multipliers := map[string]float64{
-		"B": 1, "KB": 1024, "KIB": 1024,
-		"MB": 1024 * 1024, "MIB": 1024 * 1024,
-		"GB": 1024 * 1024 * 1024, "GIB": 1024 * 1024 * 1024,
-		"TB": 1024 * 1024 * 1024 * 1024, "TIB": 1024 * 1024 * 1024 * 1024,
-	}
-	if mult, ok := multipliers[unit]; ok {
-		return value * mult
-	}
-	if len(unit) > 1 {
-		if mult, ok := multipliers[unit[:len(unit)-1]+"IB"]; ok {
-			return value * mult
-		}
-	}
-	return 0
 }
 
 // copyFile copies src to dst byte-for-byte (cross-device fallback for os.Rename)

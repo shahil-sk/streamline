@@ -4,10 +4,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/signal"
 	"strings"
 	"sync"
-	"syscall"
 )
 
 const authorTag = "Streamline by SK (Shahil Ahmed)"
@@ -88,7 +86,6 @@ func usage() {
 		colorYellow, colorReset,
 		colorGreen, colorReset,
 		colorGreen, colorReset)
-	runCleanups()
 	os.Exit(0)
 }
 
@@ -96,15 +93,6 @@ func usage() {
 const scannerBufSize = 256 * 1024
 
 func main() {
-
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, os.Interrupt, syscall.SIGINT, syscall.SIGTERM)
-	go func() {
-		<-sigChan
-		fmt.Fprintf(os.Stderr, "\n\n%s✗ Interrupted, cleaning up...%s\n", colorRed, colorReset)
-		runCleanups()
-		os.Exit(1)
-	}()
 
 	musicMode := flag.Bool("m", false, "Music/audio mode")
 	videoMode := flag.Bool("v", false, "Video mode")
@@ -173,12 +161,11 @@ func main() {
 	}
 
 	ytdlpPath, ffmpegPath, cleanup := resolveBinaries()
-	registerCleanup(cleanup)
-	defer runCleanups()
+	defer cleanup()
 
 	baseWorkDir, err := os.MkdirTemp("", "streamline-work")
 	check(err)
-	registerCleanup(func() { os.RemoveAll(baseWorkDir) })
+	defer os.RemoveAll(baseWorkDir)
 
 	var proxyURL string
 	if *dnsServer != "" {

@@ -4,20 +4,18 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
-
-	"github.com/AlecAivazis/survey/v2"
 )
 
 // PlaylistItem fields are dynamic depending on the platform.
 
 func selectPlaylistItems(ytdlpPath, url, proxyURL, cookies string) string {
-	spinner := NewSpinner("Fetching playlist items...")
-	spinner.Start()
+	fmt.Println("Fetching playlist items...")
 
-	args := []string{"--legacy-server-connect", "--socket-timeout", "60", "--flat-playlist", "--dump-json", url}
+	args := []string{"--legacy-server-connect", "--flat-playlist", "--dump-json", url}
 	if proxyURL != "" {
 		args = append([]string{"--proxy", proxyURL}, args...)
 	}
@@ -32,12 +30,10 @@ func selectPlaylistItems(ytdlpPath, url, proxyURL, cookies string) string {
 	cmd := exec.Command(ytdlpPath, args...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		spinner.Stop(false)
 		exitWithError("Failed to create stdout pipe")
 	}
 
 	if err := cmd.Start(); err != nil {
-		spinner.Stop(false)
 		exitWithError("Failed to start yt-dlp")
 	}
 
@@ -77,35 +73,33 @@ func selectPlaylistItems(ytdlpPath, url, proxyURL, cookies string) string {
 	}
 
 	cmd.Wait()
-	spinner.Stop(true)
 
 	if len(items) == 0 {
 		return "" // Not a playlist or no items
 	}
 
-	var selected []string
-	prompt := &survey.MultiSelect{
-		Message:  "Select playlist items to download (Space to select, Enter to confirm):",
-		Options:  items,
-		PageSize: 15,
+	fmt.Println("Select playlist items to download (comma separated, e.g. 1,3,4):")
+	for _, item := range items {
+		fmt.Println(item)
 	}
+	fmt.Print("Selection: ")
 
-	err = survey.AskOne(prompt, &selected)
-	if err != nil {
+	sc := bufio.NewScanner(os.Stdin)
+	if !sc.Scan() {
 		exitWithError("Selection cancelled")
 	}
 
-	if len(selected) == 0 {
+	sel := strings.TrimSpace(sc.Text())
+	if sel == "" {
 		exitWithError("No items selected")
 	}
 
+	parts := strings.Split(sel, ",")
 	var selectedIndices []string
-	for _, s := range selected {
-		for i, item := range items {
-			if s == item {
-				selectedIndices = append(selectedIndices, indices[i])
-				break
-			}
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			selectedIndices = append(selectedIndices, p)
 		}
 	}
 

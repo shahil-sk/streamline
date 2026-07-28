@@ -71,27 +71,27 @@ func TestSponsorBlockTrimming(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping integration test in short mode")
 	}
-	
+
 	ytdlpPath, ffmpegPath, cleanup := resolveBinaries()
 	defer cleanup()
-	
+
 	workDir, err := os.MkdirTemp("", "sponsor-test")
 	if err != nil {
 		t.Fatalf("Failed to create workdir: %v", err)
 	}
 	defer os.RemoveAll(workDir)
-	
+
 	outDir, err := os.MkdirTemp("", "sponsor-out")
 	if err != nil {
 		t.Fatalf("Failed to create outdir: %v", err)
 	}
 	defer os.RemoveAll(outDir)
-	
+
 	url := "https://www.youtube.com/watch?v=kG22Z4vJhXY"
-	
+
 	// Run video download with sponsorblock remove
 	videoDownload(ytdlpPath, ffmpegPath, workDir, url, outDir, "", true, "sponsor", "", false, "", "", "", "")
-	
+
 	files, err := os.ReadDir(outDir)
 	if err != nil {
 		t.Fatalf("Failed to read outDir: %v", err)
