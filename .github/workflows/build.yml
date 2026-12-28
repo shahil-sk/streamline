@@ -11,10 +11,31 @@ permissions:
 jobs:
 
   # ------------------------------------------------------------------ #
+  #  Test suite – gate releases on unit tests and vet                   #
+  # ------------------------------------------------------------------ #
+  test:
+    name: Test & Vet
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: true
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Unit tests
+        run: go test -short -v ./...
+
+  # ------------------------------------------------------------------ #
   #  Lightweight builds – tiny binaries that use system yt-dlp + ffmpeg  #
   # ------------------------------------------------------------------ #
   build-lightweight:
     name: Lightweight · ${{ matrix.goos }}-${{ matrix.goarch }}
+    needs: [test]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -37,7 +58,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: 'stable'
           cache: true
 
       - name: Build
@@ -51,7 +72,7 @@ jobs:
             -ldflags="-s -w" \
             -trimpath \
             -o "dist/streamline-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}" \
-            .
+            ./cmd/streamline
 
       - uses: actions/upload-artifact@v4
         with:
@@ -64,6 +85,7 @@ jobs:
   # ------------------------------------------------------------------ #
   build-bundled:
     name: Bundled · ${{ matrix.goos }}-${{ matrix.goarch }}
+    needs: [test]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -74,35 +96,35 @@ jobs:
             ytdlp: yt-dlp_linux
             ffmpeg_url: "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-linux64-gpl.tar.xz"
             ffmpeg_archive: "ffmpeg.tar.xz"
-            ffmpeg_bin: "ffmpeg-master-latest-linux64-gpl/bin/ffmpeg"
+            ffmpeg_name: "ffmpeg"
             ext: ""
           - goos: linux
             goarch: arm64
             ytdlp: yt-dlp_linux_aarch64
             ffmpeg_url: "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-linuxarm64-gpl.tar.xz"
             ffmpeg_archive: "ffmpeg.tar.xz"
-            ffmpeg_bin: "ffmpeg-master-latest-linuxarm64-gpl/bin/ffmpeg"
+            ffmpeg_name: "ffmpeg"
             ext: ""
           - goos: windows
             goarch: amd64
             ytdlp: yt-dlp.exe
             ffmpeg_url: "https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip"
             ffmpeg_archive: "ffmpeg.zip"
-            ffmpeg_bin: "ffmpeg-master-latest-win64-gpl/bin/ffmpeg.exe"
+            ffmpeg_name: "ffmpeg.exe"
             ext: ".exe"
           - goos: darwin
             goarch: amd64
             ytdlp: yt-dlp_macos
-            ffmpeg_url: "https://evermeet.cx/ffmpeg/getrelease/zip"
-            ffmpeg_archive: "ffmpeg.zip"
-            ffmpeg_bin: "ffmpeg"
+            ffmpeg_url: "https://github.com/vanloctech/ffmpeg-macos/releases/latest/download/ffmpeg-macos-x64.tar.gz"
+            ffmpeg_archive: "ffmpeg.tar.gz"
+            ffmpeg_name: "ffmpeg"
             ext: ""
           - goos: darwin
             goarch: arm64
             ytdlp: yt-dlp_macos
-            ffmpeg_url: "https://evermeet.cx/ffmpeg/getrelease/zip"
-            ffmpeg_archive: "ffmpeg.zip"
-            ffmpeg_bin: "ffmpeg"
+            ffmpeg_url: "https://github.com/vanloctech/ffmpeg-macos/releases/latest/download/ffmpeg-macos-arm64.tar.gz"
+            ffmpeg_archive: "ffmpeg.tar.gz"
+            ffmpeg_name: "ffmpeg"
             ext: ""
 
     steps:
@@ -110,26 +132,33 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: 'stable'
           cache: true
 
       - name: Download yt-dlp
         run: |
-          curl -fsSL "https://github.com/yt-dlp/yt-dlp/releases/latest/download/${{ matrix.ytdlp }}" -o yt-dlp
-          chmod +x yt-dlp
+          curl -fsSL --retry 3 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/${{ matrix.ytdlp }}" -o cmd/streamline/yt-dlp
+          chmod +x cmd/streamline/yt-dlp
 
       - name: Download ffmpeg
         run: |
-          curl -fsL "${{ matrix.ffmpeg_url }}" -o ${{ matrix.ffmpeg_archive }}
+          set -euo pipefail
+          curl -fsSL --retry 3 "${{ matrix.ffmpeg_url }}" -o "${{ matrix.ffmpeg_archive }}"
+          rm -rf ffmpeg-extract
+          mkdir -p ffmpeg-extract
           if [[ "${{ matrix.ffmpeg_archive }}" == *.zip ]]; then
-            unzip -q ${{ matrix.ffmpeg_archive }}
+            unzip -q "${{ matrix.ffmpeg_archive }}" -d ffmpeg-extract
           else
-            tar -xf ${{ matrix.ffmpeg_archive }}
+            tar -xf "${{ matrix.ffmpeg_archive }}" -C ffmpeg-extract
           fi
-          if [[ "${{ matrix.ffmpeg_bin }}" != "ffmpeg" ]]; then
-            cp "${{ matrix.ffmpeg_bin }}" ffmpeg
+          bin_path="$(find ffmpeg-extract -type f -name '${{ matrix.ffmpeg_name }}' | head -n 1)"
+          if [[ -z "$bin_path" ]]; then
+            echo "Could not find ${{ matrix.ffmpeg_name }} inside archive" >&2
+            exit 1
           fi
-          chmod +x ffmpeg
+          cp "$bin_path" cmd/streamline/ffmpeg
+          chmod +x cmd/streamline/ffmpeg
+          rm -rf ffmpeg-extract "${{ matrix.ffmpeg_archive }}"
 
       - name: Build bundled binary
         env:
@@ -143,7 +172,7 @@ jobs:
             -ldflags="-s -w" \
             -trimpath \
             -o "dist/streamline-${{ matrix.goos }}-${{ matrix.goarch }}-bundled${{ matrix.ext }}" \
-            .
+            ./cmd/streamline
 
       - uses: actions/upload-artifact@v4
         with:
@@ -152,7 +181,7 @@ jobs:
           if-no-files-found: error
 
   # ------------------------------------------------------------------ #
-  #  GitHub Release – fires on every push to master (not PRs)          #
+  #  GitHub Release – fires on version tags (v*)                        #
   # ------------------------------------------------------------------ #
   release:
     name: GitHub Release

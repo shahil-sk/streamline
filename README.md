@@ -89,10 +89,13 @@ streamline -v --dns https://dns.google/resolve <url>
   -v          Video mode
   -o          Output directory (default: current directory)
   -q          Quiet mode (skip prompts, use best quality)
-  --about     Author information
+  --update    Update yt-dlp to latest release
+  --about     Author, version, and detected tool info
 
   [ Media Processing ]
+  --container Output video container: mp4, mkv, webm, mov (default: mp4/mkv)
   --subs      Embed subtitles (video only)
+  --sub-langs Subtitle languages regex (default: en.*,-live_chat)
   --start     Start timestamp for clipping (e.g. 01:00)
   --end       End timestamp for clipping (e.g. 02:30)
 
@@ -101,12 +104,14 @@ streamline -v --dns https://dns.google/resolve <url>
   --sponsorblock-mark CATS    SponsorBlock categories to mark as chapters (e.g. all)
 
   [ Batch & Playlist ]
-  --batch     File containing URLs to download
-  -j          Number of concurrent downloads (default: 1)
-  --select    Interactive playlist item selector (TUI)
+  --batch        File containing URLs to download
+  -j             Number of concurrent downloads (default: 1)
+  -N,--fragments Concurrent DASH/HLS fragments (default: 4)
+  --no-playlist  Download single video even if URL references a playlist
+  --select       Interactive playlist item selector (single URL)
 
   [ Network & Auth ]
-  --cookies   Extract cookies from browser (e.g. chrome, firefox)
+  --cookies   Browser name (chrome, firefox) or path to cookies.txt
   --dns       Bypass system DNS via custom server or DoH endpoint
 ```
 
@@ -117,6 +122,8 @@ streamline -v --dns https://dns.google/resolve <url>
 ### Prebuilt Bundled Binary (Recommended)
 Download the latest portable release for your OS from the **[Releases](https://github.com/shahil-sk/streamline/releases)** page. The bundled release contains `yt-dlp` and `ffmpeg` embedded directly inside the binary.
 
+> **Note for YouTube:** Install a JavaScript runtime (recommended: [Deno](https://deno.com/)) on your `PATH` so `yt-dlp` can solve YouTube player challenges for full HD/4K formats. `bun` and `node` are also auto-detected as fallbacks.
+
 ```bash
 chmod +x streamline-linux-amd64-bundled
 sudo mv streamline-linux-amd64-bundled /usr/local/bin/streamline
@@ -125,23 +132,24 @@ sudo mv streamline-linux-amd64-bundled /usr/local/bin/streamline
 ### Build From Source
 
 **Requirements:**
-* Go 1.17+
+* Go 1.21+
 * `make` (optional)
+* Optional: `deno` (recommended), `bun`, or `node` for full YouTube format access
 
 #### 1. Lightweight Build
 Produces a small (~2 MB) binary. Requires `yt-dlp` and `ffmpeg` to be installed on the target machine.
 ```bash
 git clone https://github.com/shahil-sk/streamline.git
 cd streamline
-go build -ldflags="-s -w" -trimpath -o streamline .
+go build -ldflags="-s -w" -trimpath -o streamline ./cmd/streamline
 ```
 
 #### 2. Bundled Build
-Embeds the required binaries into the executable.
+Embeds `yt-dlp` and `ffmpeg` placed in `cmd/streamline/` into the executable.
 ```bash
 make build-portable
 # Or manually build using the 'bundled' tag:
-# go build -tags bundled -ldflags="-s -w" -trimpath -o streamline .
+# go build -tags bundled -ldflags="-s -w" -trimpath -o streamline ./cmd/streamline
 ```
 
 ---
