@@ -11,7 +11,7 @@ import (
 )
 
 const authorTag = "Streamline by SK (Shahil Ahmed)"
-const version = "v1.3.0"
+const version = "v5.1.0"
 const releasesURL = "https://github.com/shahil-sk/streamline/releases/latest"
 
 func usage() {
