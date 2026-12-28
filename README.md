@@ -11,7 +11,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Linux_|_macOS_|_Windows-1f1f1f?style=for-the-badge" />
   <img src="https://img.shields.io/badge/Built_with-Go-1f1f1f?style=for-the-badge&logo=go" />
-  <img src="https://img.shields.io/badge/License-MIT-1f1f1f?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/License-GPLv3-1f1f1f?style=for-the-badge" />
 </p>
 
 <br/>
@@ -156,3 +156,9 @@ make build-portable
 
 ## Contributing
 Pull requests are welcome! If you have improvements, performance ideas, or bug fixes, feel free to open an issue or submit a PR.
+
+---
+
+## License
+
+Licensed under the [GNU General Public License v3.0](LICENSE).

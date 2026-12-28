@@ -144,7 +144,7 @@ func main() {
 			fmt.Printf("%sJS runtime:%s none (install deno for full YouTube quality)\n", colorCyan, colorReset)
 		}
 		fmt.Printf("%sGitHub:%s     https://github.com/shahil-sk/streamline\n", colorCyan, colorReset)
-		fmt.Printf("%sLicense:%s    MIT License\n\n", colorCyan, colorReset)
+		fmt.Printf("%sLicense:%s    GNU GPL v3.0\n\n", colorCyan, colorReset)
 		os.Exit(0)
 	}
 
